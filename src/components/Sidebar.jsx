@@ -1,214 +1,156 @@
 import { CheckCircle2, XCircle, Code2, Play, ChevronLeft, ChevronRight, Lightbulb, ArrowRight, User, BarChart3 } from 'lucide-react';
 import { useState, useMemo, memo } from 'react';
 
+/**
+ * Reusable Code Display Component
+ * Optimized for "One-line wrap" viewing with break-all logic
+ */
+const CodeSnippet = ({ label, code, variant = 'slate' }) => {
+  const styles = {
+    emerald: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/20 shadow-emerald-500/5',
+    blue: 'text-blue-300 bg-blue-500/10 border-blue-500/20 shadow-blue-500/5',
+    rose: 'text-rose-300 bg-rose-500/10 border-rose-500/20 shadow-rose-500/5',
+    slate: 'text-slate-400 bg-slate-900/50 border-slate-700/50',
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5 flex-1">
+      <span className="text-[10px] font-bold uppercase tracking-widest text-slate-500 ml-1">{label}</span>
+      <code className={`text-xs font-mono p-3 rounded-xl border ${styles[variant]} break-all leading-relaxed shadow-inner block`}>
+        {code}
+      </code>
+    </div>
+  );
+};
+
+const HeaderAction = ({ onClick, icon: Icon, disabled, title }) => (
+  <button
+    onClick={onClick}
+    disabled={disabled}
+    title={title}
+    className="p-2 rounded-lg bg-slate-800/40 text-slate-400 hover:text-white hover:bg-slate-700 disabled:opacity-20 transition-all active:scale-95"
+  >
+    <Icon size={18} />
+  </button>
+);
+
 const Sidebar = memo(({
-    question,
-    results,
-    onRun,
-    onPrev,
-    onNext,
-    isFirst,
-    isLast,
-    onShowProgress,
-    onShowUserAuth,
+  question, results, onRun, onPrev, onNext, isFirst, isLast, onShowProgress, onShowUserAuth,
 }) => {
-    const [showHints, setShowHints] = useState(false);
+  const [showHints, setShowHints] = useState(false);
 
-    // Memoize stringified sample input/output to avoid repeated JSON.stringify calls
-    // Format as one line for consistency
-    const sampleInputString = useMemo(() => 
-        JSON.stringify(question.sampleInput), 
-        [question.sampleInput]
-    );
-    
-    const sampleOutputString = useMemo(() => 
-        JSON.stringify(question.sampleOutput), 
-        [question.sampleOutput]
-    );
+  // Memoize Reference Example Data - Compact JSON
+  const { exampleInput, exampleOutput } = useMemo(() => ({
+    exampleInput: JSON.stringify(question.sampleInput),
+    exampleOutput: JSON.stringify(question.sampleOutput)
+  }), [question.sampleInput, question.sampleOutput]);
 
-    return (
-        <div className="w-1/3 h-full flex flex-col bg-slate-900 overflow-y-auto border-r border-slate-700">
-            <div className="p-6 flex-1">
-                <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                        <Code2 className="text-blue-400 w-6 h-6" />
-                        <h1 className="text-xl font-bold text-white tracking-tight">SkillCheck Pro</h1>
-                    </div>
-                    <div className="flex gap-2">
-                        <button
-                            onClick={onShowUserAuth}
-                            className="p-1.5 rounded bg-slate-800 text-slate-400 hover:text-white transition-colors"
-                            title="User Profile"
-                        >
-                            <User size={18} />
-                        </button>
-                        <button
-                            onClick={onShowProgress}
-                            className="p-1.5 rounded bg-slate-800 text-slate-400 hover:text-white transition-colors"
-                            title="Progress Dashboard"
-                        >
-                            <BarChart3 size={18} />
-                        </button>
-                        <button
-                            onClick={onPrev}
-                            disabled={isFirst}
-                            className="p-1.5 rounded bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 transition-colors"
-                        >
-                            <ChevronLeft size={20} />
-                        </button>
-                        <button
-                            onClick={onNext}
-                            disabled={isLast}
-                            className="p-1.5 rounded bg-slate-800 text-slate-400 hover:text-white disabled:opacity-30 transition-colors"
-                        >
-                            <ChevronRight size={20} />
-                        </button>
-                    </div>
-                </div>
-
-
-                <div className="mb-6">
-                    <h2 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-2">Question</h2>
-                    <h3 className="text-2xl font-bold text-white mb-4">{question.title}</h3>
-                    <div className="prose prose-invert prose-slate max-w-none">
-                        <p className="text-slate-300 leading-relaxed whitespace-pre-wrap">
-                            {question.description}
-                        </p>
-                    </div>
-                </div>
-
-                {/* Sample Input/Output Section */}
-                <div className="mb-6 p-4 bg-slate-800/50 rounded-lg border border-slate-700">
-                    <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 flex items-center gap-2">
-                        <ArrowRight size={14} />
-                        Example
-                    </h3>
-                    <div className="space-y-2">
-                        <div>
-                            <p className="text-xs text-slate-500 mb-1">Input:</p>
-                            <pre className="text-xs font-mono text-emerald-300 bg-slate-900/50 p-2 rounded whitespace-pre-wrap break-words">
-                                {sampleInputString}
-                            </pre>
-                        </div>
-                        <div>
-                            <p className="text-xs text-slate-500 mb-1">Output:</p>
-                            <pre className="text-xs font-mono text-blue-300 bg-slate-900/50 p-2 rounded whitespace-pre-wrap break-words">
-                                {sampleOutputString}
-                            </pre>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Hints Section */}
-                {question.hints && question.hints.length > 0 && (
-                    <div className="mb-6">
-                        <button
-                            onClick={() => setShowHints(!showHints)}
-                            className="flex items-center gap-2 text-sm font-semibold text-amber-400 hover:text-amber-300 transition-colors mb-3"
-                        >
-                            <Lightbulb size={16} />
-                            {showHints ? 'Hide Hints' : 'Show Hints'}
-                        </button>
-                        {showHints && (
-                            <div className="space-y-2 p-4 bg-amber-900/10 border border-amber-500/30 rounded-lg">
-                                {question.hints.map((hint, index) => (
-                                    <div key={index} className="flex gap-2">
-                                        <span className="text-amber-400 font-bold text-xs">💡</span>
-                                        <p className="text-sm text-amber-200/90">{hint}</p>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                )}
-
-                <div>
-                    <h2 className="text-sm font-semibold text-slate-400 uppercase tracking-wider mb-4">Test Cases</h2>
-                    <div className="space-y-3">
-                        {question.testCases.map((test, index) => {
-                            const result = results?.[index];
-                            const isPassed = result?.passed;
-                            const hasRun = !!result;
-
-                            // Extract actual input (test.input is array of function arguments)
-                            const actualInput = test.input.length > 0 ? test.input[0] : test.input;
-                            // Format as one line for consistency
-                            const inputString = hasRun ? JSON.stringify(actualInput) : null;
-                            
-                            // Stringified values for display (one line format)
-                            const expectedString = hasRun && !isPassed 
-                                ? JSON.stringify(test.expected) 
-                                : null;
-                            const receivedString = hasRun 
-                                ? JSON.stringify(result.received)
-                                : null;
-
-                            return (
-                                <div
-                                    key={index}
-                                    className={`p-4 rounded-lg border transition-all duration-300 ${!hasRun
-                                            ? 'bg-slate-800/50 border-slate-700'
-                                            : isPassed
-                                                ? 'bg-emerald-900/20 border-emerald-500/50 shadow-[0_0_15px_-5px_hsl(141,75%,48%)]'
-                                                : 'bg-rose-900/20 border-rose-500/50 shadow-[0_0_15px_-5px_hsl(353,100%,65%)]'
-                                        }`}
-                                >
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="flex-1">
-                                            <p className="text-sm font-medium text-slate-200 mb-1">{test.description}</p>
-                                            
-                                            {/* Show input/output when test passes */}
-                                            {hasRun && isPassed && inputString && receivedString && (
-                                                <div className="mt-3 space-y-2">
-                                                    <div>
-                                                        <p className="text-xs text-slate-400 mb-1">Input:</p>
-                                                        <pre className="text-xs font-mono text-emerald-300 bg-slate-900/50 p-2 rounded whitespace-pre-wrap break-words">
-                                                            {inputString}
-                                                        </pre>
-                                                    </div>
-                                                    <div>
-                                                        <p className="text-xs text-slate-400 mb-1">Output:</p>
-                                                        <pre className="text-xs font-mono text-emerald-300 bg-slate-900/50 p-2 rounded whitespace-pre-wrap break-words">
-                                                            {receivedString}
-                                                        </pre>
-                                                    </div>
-                                                </div>
-                                            )}
-                                            
-                                            {/* Show expected/received when test fails */}
-                                            {hasRun && !isPassed && expectedString && receivedString && (
-                                                <div className="mt-2 text-xs font-mono space-y-1">
-                                                    <p className="text-rose-400">Expected: {expectedString}</p>
-                                                    <p className="text-slate-400">Received: {receivedString}</p>
-                                                </div>
-                                            )}
-                                        </div>
-                                        {hasRun && (
-                                            isPassed
-                                                ? <CheckCircle2 className="text-emerald-400 flex-shrink-0" size={18} />
-                                                : <XCircle className="text-rose-400 flex-shrink-0" size={18} />
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            </div>
-
-            <div className="p-6 bg-slate-800/50 border-t border-slate-700 space-y-3">
-                <button
-                    onClick={onRun}
-                    className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 px-6 rounded-lg transition-all active:scale-[0.98] shadow-lg shadow-blue-900/40"
-                >
-                    <Play size={18} />
-                    Run Tests
-                </button>
-            </div>
+  return (
+    <div className="w-1/3 h-full flex flex-col bg-slate-900 border-r border-slate-800 shadow-2xl overflow-hidden">
+      
+      {/* Header */}
+      <div className="p-4 border-b border-slate-800 bg-slate-900/60 backdrop-blur-xl flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="p-2 bg-blue-500/10 rounded-xl">
+            <Code2 className="text-blue-400 w-5 h-5" />
+          </div>
+          <h1 className="text-lg font-bold text-white tracking-tight">SkillCheck</h1>
         </div>
-    );
+        <div className="flex items-center gap-1.5">
+          <HeaderAction icon={User} onClick={onShowUserAuth} title="Profile" />
+          <HeaderAction icon={BarChart3} onClick={onShowProgress} title="Progress" />
+          <div className="w-px h-5 bg-slate-800 mx-1" />
+          <HeaderAction icon={ChevronLeft} onClick={onPrev} disabled={isFirst} />
+          <HeaderAction icon={ChevronRight} onClick={onNext} disabled={isLast} />
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-6 space-y-8 custom-scrollbar">
+        <section>
+          <h2 className="text-xl font-black text-white mb-4 leading-tight">{question.title}</h2>
+          <p className="text-slate-400 text-sm leading-relaxed whitespace-pre-wrap antialiased">
+            {question.description}
+          </p>
+        </section>
+
+        {/* Global Example Box */}
+        <section className="p-4 bg-slate-800/20 rounded-2xl border border-slate-700/30 space-y-4">
+          <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <ArrowRight size={14} className="text-blue-500" /> Reference Example
+          </div>
+          <div className="grid gap-4">
+            <CodeSnippet label="Input" code={exampleInput} variant="blue" />
+            <CodeSnippet label="Expected Output" code={exampleOutput} variant="slate" />
+          </div>
+        </section>
+
+        {/* Test Suite Section */}
+        <section className="space-y-4">
+          <h3 className="text-[11px] font-black text-slate-600 uppercase tracking-[0.2em] flex items-center gap-3">
+            Execution Results <span className="h-px flex-1 bg-slate-800/50" />
+          </h3>
+          <div className="space-y-4">
+            {question.testCases.map((test, index) => {
+              const result = results?.[index];
+              const hasRun = !!result;
+              const isPassed = result?.passed;
+
+              const inputString = JSON.stringify(test.input.length > 0 ? test.input[0] : test.input);
+              const expectedString = JSON.stringify(test.expected);
+              const receivedString = hasRun ? JSON.stringify(result.received) : null;
+
+              return (
+                <div
+                  key={index}
+                  className={`p-4 rounded-2xl border transition-all duration-500 ${
+                    !hasRun ? 'bg-slate-800/20 border-slate-700' :
+                    isPassed ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-rose-500/5 border-rose-500/30'
+                  }`}
+                >
+                  <div className="flex justify-between items-start gap-4 mb-4">
+                    <p className="text-sm text-slate-300 leading-tight">{test.description}</p>
+                    {hasRun && (
+                      isPassed 
+                        ? <CheckCircle2 className="text-emerald-400 shrink-0" size={18} /> 
+                        : <XCircle className="text-rose-400 shrink-0" size={18} />
+                    )}
+                  </div>
+
+                  {hasRun && (
+                    <div className="space-y-4 animate-in fade-in zoom-in-[0.98] duration-300">
+                      <CodeSnippet label="Input" code={inputString} variant="slate" />
+                      
+                      {/* Expected Output */}
+                      <CodeSnippet label="Expected Output" code={expectedString} variant="blue" />
+                      
+                      {/* User Output */}
+                      <CodeSnippet 
+                        label="Your Output" 
+                        code={receivedString} 
+                        variant={isPassed ? 'emerald' : 'rose'} 
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
+      {/* Footer */}
+      <div className="p-6 bg-slate-900 border-t border-slate-800 shadow-[0_-10px_15px_-5px_rgba(0,0,0,0.3)]">
+        <button
+          onClick={onRun}
+          className="w-full flex items-center justify-center gap-3 bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 px-6 rounded-2xl transition-all active:scale-[0.98]"
+        >
+          <Play size={18} className="fill-current" />
+          Run Tests
+        </button>
+      </div>
+    </div>
+  );
 });
 
 Sidebar.displayName = 'Sidebar';
-
 export default Sidebar;

@@ -82,16 +82,6 @@ export function exportResultsToPDF(user, questions, progress, results) {
       yPos += 7;
     }
     
-    // Current test results if available
-    if (results && results.length > 0) {
-      const allPassed = results.every(r => r.passed);
-      const [r, g, b] = allPassed ? [0, 150, 0] : [200, 0, 0];
-      doc.setTextColor(r, g, b);
-      doc.text(`Current Test: ${allPassed ? 'PASSED' : 'FAILED'}`, 20, yPos);
-      doc.setTextColor(0, 0, 0);
-      yPos += 7;
-    }
-    
     yPos += 5;
     
     // Draw line separator

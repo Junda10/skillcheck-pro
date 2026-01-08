@@ -6,86 +6,118 @@ import EncouragementModal from './components/EncouragementModal';
 import UserAuth from './components/UserAuth';
 import ProgressDashboard from './components/ProgressDashboard';
 import { questions } from './data/questions';
-import { updateProgress, getProgress } from './utils/progressTracking';
+import { updateProgress } from './utils/progressTracking';
 
-// Efficient deep clone for arrays/objects
-function deepClone(obj) {
-  if (obj === null || typeof obj !== 'object') return obj;
-  if (obj instanceof Date) return new Date(obj.getTime());
-  if (Array.isArray(obj)) return obj.map(deepClone);
-  
-  const cloned = {};
-  for (const key in obj) {
-    if (Object.prototype.hasOwnProperty.call(obj, key)) {
-      cloned[key] = deepClone(obj[key]);
-    }
-  }
-  return cloned;
-}
+/* -------------------- Helpers -------------------- */
+
+const codeKey = (id) => `skillcheck-pro-q-${id}`;
+const sessionSolvedKey = (id) => `session-solved-${id}`;
+
+const cloneInput = (item) =>
+  item !== null && typeof item === 'object'
+    ? structuredClone(item)
+    : item;
+
+/* -------------------- App -------------------- */
 
 function App() {
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState('');
   const [results, setResults] = useState(null);
   const [error, setError] = useState(null);
-  const [showCongratulations, setShowCongratulations] = useState(false);
+
+  const [showCongrats, setShowCongrats] = useState(false);
+  const [showEncouragement, setShowEncouragement] = useState(false);
   const [showUserAuth, setShowUserAuth] = useState(false);
   const [showProgressDashboard, setShowProgressDashboard] = useState(false);
-  const [showEncouragement, setShowEncouragement] = useState(false);
+
   const saveTimeoutRef = useRef(null);
-  const previousAllTestsPassed = useRef(false);
+  const previousAllPassed = useRef(false);
 
-  const currentQuestion = useMemo(() => {
-    return questions[currentIdx] || questions[0];
-  }, [currentIdx]);
+  /* -------------------- Derived -------------------- */
 
-  // Clear cache on refresh
+  const currentQuestion = useMemo(
+    () => questions[currentIdx] ?? questions[0],
+    [currentIdx]
+  );
+
+  const testCases = useMemo(
+    () =>
+      currentQuestion.testCases.map((t) => ({
+        ...t,
+        expectedString: JSON.stringify(t.expected),
+      })),
+    [currentQuestion.testCases]
+  );
+
+  const allPassed = useMemo(
+    () => results?.length > 0 && results.every((r) => r.passed),
+    [results]
+  );
+
+  const failedCount = useMemo(
+    () => results?.filter((r) => !r.passed).length ?? 0,
+    [results]
+  );
+
+  const isSolvedInSession = useMemo(
+    () => localStorage.getItem(sessionSolvedKey(currentQuestion.id)) === 'true',
+    [currentQuestion.id, results]
+  );
+
+  /* -------------------- Effects -------------------- */
+
   useEffect(() => {
-    // Clear all localStorage data on page refresh to start fresh
-    localStorage.clear();
-  }, []);
-
-  // Load code from localStorage or initial state
-  useEffect(() => {
-    const savedCode = localStorage.getItem(`skillcheck-pro-q-${currentQuestion.id}`);
-    if (savedCode) {
-      setCode(savedCode);
-    } else {
-      setCode(currentQuestion.initialCode);
-    }
+    const saved = localStorage.getItem(codeKey(currentQuestion.id));
+    setCode(saved || currentQuestion.initialCode);
     setResults(null);
     setError(null);
-  }, [currentIdx, currentQuestion.id]);
+    previousAllPassed.current = false;
+  }, [currentQuestion]);
 
-  // Debounced save to localStorage to reduce write operations
-  const handleCodeChange = useCallback((newCode) => {
-    setCode(newCode);
-    
-    // Clear existing timeout
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
+  useEffect(() => {
+    if (allPassed && !previousAllPassed.current) {
+      setShowCongrats(true);
+      previousAllPassed.current = true;
+      return;
     }
-    
-    // Debounce localStorage writes (500ms delay)
-    saveTimeoutRef.current = setTimeout(() => {
-      localStorage.setItem(`skillcheck-pro-q-${currentQuestion.id}`, newCode);
-    }, 500);
-  }, [currentQuestion.id]);
 
-  // Pre-compute expected values as strings for faster comparison
-  const testCasesWithExpected = useMemo(() => {
-    return currentQuestion.testCases.map(test => ({
-      ...test,
-      expectedString: JSON.stringify(test.expected)
-    }));
-  }, [currentQuestion.testCases]);
+    if (failedCount > 0) {
+      setShowEncouragement(true);
+    }
+  }, [allPassed, failedCount]);
+
+  /* -------------------- Persistence -------------------- */
+
+  const persistProgress = useCallback(
+    (status) => {
+      updateProgress(currentQuestion.id, status, code);
+      if (status === 'completed') {
+        localStorage.setItem(sessionSolvedKey(currentQuestion.id), 'true');
+      } else {
+        localStorage.removeItem(sessionSolvedKey(currentQuestion.id));
+      }
+    },
+    [currentQuestion.id, code]
+  );
+
+  /* -------------------- Handlers -------------------- */
+
+  const handleCodeChange = useCallback(
+    (newCode) => {
+      setCode(newCode);
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = setTimeout(() => {
+        localStorage.setItem(codeKey(currentQuestion.id), newCode);
+      }, 500);
+    },
+    [currentQuestion.id]
+  );
 
   const runCode = useCallback(() => {
     setError(null);
-    const newResults = [];
 
     try {
-      // Create executable function from string
       const solutionFn = new Function(`
         ${code}
         return ${currentQuestion.functionName};
@@ -95,114 +127,40 @@ function App() {
         throw new Error(`Function ${currentQuestion.functionName} is not defined`);
       }
 
-      testCasesWithExpected.forEach((test) => {
+      const executionResults = testCases.map((test) => {
         try {
-          const input = test.input.map(item => 
-            item !== null && typeof item === 'object' ? deepClone(item) : item
-          );
-          
+          const input = test.input.map(cloneInput);
           const received = solutionFn(...input);
-          
-          const receivedString = JSON.stringify(received);
-          const passed = receivedString === test.expectedString;
-          
-          newResults.push({ passed, received });
+          return {
+            passed: JSON.stringify(received) === test.expectedString,
+            received,
+          };
         } catch (e) {
-          newResults.push({ passed: false, received: e.message });
+          return { passed: false, received: e.message };
         }
       });
 
-      setResults(newResults);
-      
-      // Update progress tracking
-      const allPassed = newResults.length > 0 && newResults.every(r => r.passed);
-      if (allPassed) {
-        updateProgress(currentQuestion.id, 'Completed', code);
-      } else {
-        updateProgress(currentQuestion.id, 'In progress', code);
-      }
+      setResults(executionResults);
+      persistProgress(
+        executionResults.every((r) => r.passed)
+          ? 'completed'
+          : 'in_progress'
+      );
     } catch (err) {
       setError(err.message);
-      console.error(err);
-      // Track attempt even on error
-      updateProgress(currentQuestion.id, 'In progress', code);
+      persistProgress('in_progress');
     }
-  }, [code, currentQuestion.functionName, currentQuestion.id, testCasesWithExpected]);
+  }, [code, currentQuestion.functionName, testCases, persistProgress]);
 
-  // Memoize navigation callbacks to prevent unnecessary re-renders
-  const handlePrev = useCallback(() => {
-    setCurrentIdx(prev => Math.max(0, prev - 1));
-  }, []);
+  const handlePrev = () =>
+    setCurrentIdx((i) => Math.max(0, i - 1));
 
-  const handleNext = useCallback(() => {
-    setCurrentIdx(prev => Math.min(questions.length - 1, prev + 1));
-    setShowCongratulations(false);
-  }, [questions.length]);
+  const handleNext = () => {
+    setCurrentIdx((i) => Math.min(questions.length - 1, i + 1));
+    setShowCongrats(false);
+  };
 
-  const handleCloseCongratulations = useCallback(() => {
-    setShowCongratulations(false);
-  }, []);
-
-  const handleCloseEncouragement = useCallback(() => {
-    setShowEncouragement(false);
-  }, []);
-
-  const handleTryAgain = useCallback(() => {
-    setShowEncouragement(false);
-    // Focus on the Run Tests button to encourage retry
-    setTimeout(() => {
-      const runButton = document.querySelector('button:has(.lucide-play)');
-      runButton?.focus();
-    }, 100);
-  }, []);
-
-  // Memoize allTestsPassed calculation
-  const allTestsPassed = useMemo(() => {
-    return results && results.length > 0 && results.every(r => r.passed);
-  }, [results]);
-
-  // Check if current question was previously completed
-  const isQuestionCompleted = useMemo(() => {
-    const progress = getProgress();
-    const questionProgress = progress[currentQuestion.id];
-    return questionProgress && questionProgress.status === 'completed';
-  }, [currentQuestion.id]);
-
-  // Memoize failed tests count
-  const failedTestsCount = useMemo(() => {
-    return results ? results.filter(r => !r.passed).length : 0;
-  }, [results]);
-
-  // Show congratulations modal when all tests pass (only once per question)
-  useEffect(() => {
-    if (allTestsPassed && !previousAllTestsPassed.current) {
-      setShowCongratulations(true);
-      previousAllTestsPassed.current = true;
-    } else if (!allTestsPassed && failedTestsCount > 0) {
-      // Show encouragement modal when tests fail
-      setShowEncouragement(true);
-      previousAllTestsPassed.current = false;
-    } else if (!allTestsPassed) {
-      previousAllTestsPassed.current = false;
-    }
-  }, [allTestsPassed, failedTestsCount]);
-
-  // Reset modal states when question changes
-  useEffect(() => {
-    setShowCongratulations(false);
-    setShowEncouragement(false);
-    previousAllTestsPassed.current = false;
-  }, [currentIdx]);
-
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
-  }, []);
-
+  /* -------------------- Render -------------------- */
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-900 text-slate-200">
@@ -220,63 +178,48 @@ function App() {
 
       <div className="flex-1 flex flex-col relative">
         <div className="h-10 border-b border-slate-700 bg-slate-800/80 flex items-center px-4 justify-between">
-          <div className="flex items-center gap-2">
-            <span className="w-3 h-3 rounded-full bg-rose-500" />
-            <span className="w-3 h-3 rounded-full bg-amber-500" />
-            <span className="w-3 h-3 rounded-full bg-emerald-500" />
-            <span className="ml-4 text-xs font-medium text-slate-400 font-mono tracking-widest uppercase">
-              Skill Check Pro
-            </span>
-          </div>
-          {(allTestsPassed || isQuestionCompleted) && (
-            <span className="text-xs font-bold text-emerald-400 bg-emerald-400/10 px-2 py-0.5 rounded border border-emerald-400/20">
-              ALL TESTS PASSED
-            </span>
+          <span className="text-xs font-mono tracking-widest text-slate-400 uppercase">
+            SkillCheck Pro
+          </span>
+
+          {isSolvedInSession && (
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 bg-emerald-400/10 px-3 py-1 rounded-full border border-emerald-400/30">
+              ✓ All tests passed
+            </div>
           )}
         </div>
 
-        <EditorWindow
-          code={code}
-          onChange={handleCodeChange}
-        />
+        <EditorWindow code={code} onChange={handleCodeChange} />
 
         {error && (
-          <div className="absolute bottom-0 left-0 right-0 bg-rose-950/90 border-t border-rose-500/50 p-4 font-mono text-sm text-rose-200 backdrop-blur-md animate-slide-up">
-            <div className="flex gap-2">
-              <span className="text-rose-500 font-bold">Error:</span>
-              <span>{error}</span>
-            </div>
+          <div className="absolute bottom-0 left-0 right-0 bg-rose-950/90 border-t border-rose-500/50 p-4 font-mono text-sm text-rose-200">
+            <span className="font-bold">Runtime Error:</span> {error}
           </div>
         )}
       </div>
 
-
-      {/* Encouragement Modal */}
       <EncouragementModal
         isOpen={showEncouragement}
-        onClose={handleCloseEncouragement}
-        onTryAgain={handleTryAgain}
+        onClose={() => setShowEncouragement(false)}
+        onTryAgain={() => setShowEncouragement(false)}
         questionTitle={currentQuestion.title}
-        failedTests={failedTestsCount}
-        totalTests={results?.length || 0}
+        failedTests={failedCount}
+        totalTests={results?.length ?? 0}
       />
 
-      {/* Congratulations Modal */}
       <CongratulationsModal
-        isOpen={showCongratulations}
-        onClose={handleCloseCongratulations}
+        isOpen={showCongrats}
+        onClose={() => setShowCongrats(false)}
         onNext={handleNext}
         isLastQuestion={currentIdx === questions.length - 1}
         questionTitle={currentQuestion.title}
       />
 
-      {/* User Authentication Modal */}
       <UserAuth
         isOpen={showUserAuth}
         onClose={() => setShowUserAuth(false)}
       />
 
-      {/* Progress Dashboard */}
       <ProgressDashboard
         isOpen={showProgressDashboard}
         onClose={() => setShowProgressDashboard(false)}

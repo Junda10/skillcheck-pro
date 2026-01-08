@@ -4,24 +4,19 @@ import { getUser, updateUser } from '../utils/progressTracking';
 
 const UserAuth = ({ isOpen, onClose }) => {
   const [user, setUser] = useState(null);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
 
   useEffect(() => {
     if (isOpen) {
-      const currentUser = getUser();
-      setUser(currentUser);
-      setName(currentUser.name || '');
-      setEmail(currentUser.email || '');
+      setUser(getUser());
     }
   }, [isOpen]);
 
   const handleSave = () => {
-    updateUser({ name, email });
+    updateUser(user);
     onClose();
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || !user) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
@@ -49,8 +44,10 @@ const UserAuth = ({ isOpen, onClose }) => {
               </label>
               <input
                 type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
+                value={user.name || ''}
+                onChange={(e) =>
+                  setUser({ ...user, name: e.target.value })
+                }
                 className="w-full px-4 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Enter your name"
               />
@@ -62,21 +59,23 @@ const UserAuth = ({ isOpen, onClose }) => {
               </label>
               <input
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                value={user.email || ''}
+                onChange={(e) =>
+                  setUser({ ...user, email: e.target.value })
+                }
                 className="w-full px-4 py-2 bg-slate-700/50 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 placeholder="Enter your email"
               />
             </div>
 
-            {user && (
-              <div className="pt-4 border-t border-slate-700">
-                <p className="text-xs text-slate-400 mb-2">User ID: {user.id}</p>
-                <p className="text-xs text-slate-400">
-                  Joined: {new Date(user.createdAt).toLocaleDateString()}
-                </p>
-              </div>
-            )}
+            <div className="pt-4 border-t border-slate-700">
+              <p className="text-xs text-slate-400 mb-2">
+                User ID: {user.id}
+              </p>
+              <p className="text-xs text-slate-400">
+                Joined: {new Date(user.createdAt).toLocaleDateString()}
+              </p>
+            </div>
           </div>
 
           <button

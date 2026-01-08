@@ -108,7 +108,7 @@ findMax([100]);
 1. Copy the solution code
 2. Paste into the Monaco Editor
 3. Click "Run Tests"
-4. All test cases should pass (green checkmarks)
+4. All test cases should pass (green check marks)
 
 ### For Learning
 - Study the solutions to understand different approaches
